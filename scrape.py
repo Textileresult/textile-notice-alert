@@ -1,4 +1,6 @@
-import json, os, requests
+import json
+import os
+import requests
 from bs4 import BeautifulSoup
 from urllib.parse import urljoin
 
@@ -24,6 +26,8 @@ SOURCES = [
     ("BJC", "https://bjc.portal.gov.bd/"),
 ]
 
+CHANNEL_ID = "-1005753187472"
+
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
     "Accept-Language": "bn-BD,bn;q=0.9,en-US;q=0.8,en;q=0.7",
@@ -39,23 +43,32 @@ BLOCK_DOMAINS = ("admin.shared.io", "facebook.com", "youtube.com", "twitter.com"
 
 def send_tg(text):
     token = os.environ.get("TG_BOT_TOKEN", "").strip()
-    chat_id = os.environ.get("TG_CHAT_ID", "").strip()
-    if not token or not chat_id:
+    targets = [
+        os.environ.get("TG_CHAT_ID", "").strip(),
+        os.environ.get("TG_GROUP_CHAT_ID", "").strip() or CHANNEL_ID,
+    ]
+    targets = list(dict.fromkeys([t for t in targets if t]))
+
+    if not token or not targets:
         print("TG env missing")
         return
-    try:
-        r = requests.post(
-            f"https://api.telegram.org/bot{token}/sendMessage",
-            json={
-                "chat_id": chat_id,
-                "text": text[:4000],
-                "disable_web_page_preview": False,
-            },
-            timeout=15,
-        )
-        print("tg status:", r.status_code)
-    except Exception as e:
-        print("tg error:", e)
+
+    for chat_id in targets:
+        try:
+            r = requests.post(
+                f"https://api.telegram.org/bot{token}/sendMessage",
+                json={
+                    "chat_id": chat_id,
+                    "text": text[:4000],
+                    "disable_web_page_preview": False,
+                },
+                timeout=15,
+            )
+            print(f"tg status ({chat_id}):", r.status_code)
+            if r.status_code != 200:
+                print(f"tg body ({chat_id}):", r.text[:250])
+        except Exception as e:
+            print(f"tg error ({chat_id}):", e)
 
 def looks_like_notice(title, href):
     low_t = title.lower()
@@ -63,6 +76,8 @@ def looks_like_notice(title, href):
     if not href or href.startswith("#") or href.startswith("javascript:") or href.startswith("mailto:"):
         return False
     if any(d in low_h for d in BLOCK_DOMAINS):
+        return False
+    if "/2024/" in low_h or "/2025/" in low_h:
         return False
     if low_h.endswith(".pdf") or "/notices/" in low_h or "/notice" in low_h:
         return True
