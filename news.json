@@ -1,82 +1,135 @@
-[
-  {
-    "source": "BTEB",
-    "title": "বাংলাদেশ জাতীয় তথ্য বাতায়ন",
-    "link": "http://bangladesh.gov.bd"
-  },
-  {
-    "source": "BTEB",
-    "title": "বাংলাদেশ কারিগরি শিক্ষা বোর্ড",
-    "link": "https://bteb.gov.bd/"
-  },
-  {
-    "source": "BTEB",
-    "title": "দপ্তর পরিচিতি",
-    "link": "#"
-  },
-  {
-    "source": "BTEB",
-    "title": "সাংগঠনিক কাঠামো",
-    "link": "https://bteb.gov.bd/pages/static-pages/691997bc933eb65569ddea18"
-  },
-  {
-    "source": "BTEB",
-    "title": "কর্মকর্তা বৃন্দ (জ্যেষ্ঠতার ভিত্তিতে নয়)",
-    "link": "https://bteb.gov.bd/pages/officers"
-  },
-  {
-    "source": "BTEB",
-    "title": "কর্মচারীবৃন্দ (জ্যেষ্ঠতার ভিত্তিতে নয়)",
-    "link": "https://bteb.gov.bd/views/staff-list"
-  },
-  {
-    "source": "BTEB",
-    "title": "সকল ফোকাল পয়েন্ট",
-    "link": "https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-bteb/2024/12/559329c336644ec3bcdaccf2fe15a761.pdf"
-  },
-  {
-    "source": "DTE",
-    "title": "বাংলাদেশ জাতীয় তথ্য বাতায়ন",
-    "link": "http://bangladesh.gov.bd"
-  },
-  {
-    "source": "DTE",
-    "title": "কারিগরি শিক্ষা অধিদপ্তর",
-    "link": "https://techedu.gov.bd/"
-  },
-  {
-    "source": "DTE",
-    "title": "অধিদপ্তর সম্পর্কিত",
-    "link": "admin.shared.io"
-  },
-  {
-    "source": "DTE",
-    "title": "অধিদপ্তর সম্পর্কিত",
-    "link": "#"
-  },
-  {
-    "source": "DTE",
-    "title": "সংক্ষিপ্ত পরিচিতি",
-    "link": "https://techedu.gov.bd/pages/static-pages/691997bb933eb65569dde922"
-  },
-  {
-    "source": "DTE",
-    "title": "লক্ষ্য ও উদ্দেশ্য",
-    "link": "https://techedu.gov.bd/pages/static-pages/691997cc933eb65569ddf3cc"
-  },
-  {
-    "source": "DTE",
-    "title": "প্রাক্তন মহাপরিচালক",
-    "link": "https://techedu.gov.bd/pages/static-pages/691997af933eb65569dddf73"
-  },
-  {
-    "source": "DTE",
-    "title": "অর্গানোগ্রাম",
-    "link": "https://techedu.gov.bd/pages/static-pages/691997ac933eb65569dddcc7"
-  },
-  {
-    "source": "DTE",
-    "title": "কর্মকর্তাগণের তালিকা",
-    "link": "https://techedu.gov.bd/pages/officers"
-  }
+import json, os, requests
+from bs4 import BeautifulSoup
+from urllib.parse import urljoin
+
+SOURCES = [
+    ("BTEB-Home", "https://bteb.gov.bd/"),
+    ("BTEB-Notices", "https://bteb.gov.bd/pages/notices"),
+    ("BTEB-Service", "https://service.bteb.gov.bd/"),
+    ("DTE", "https://techedu.gov.bd/"),
+    ("MoTJ", "https://motj.gov.bd/pages/notices"),
+    ("DoT", "https://dot.gov.bd/"),
 ]
+
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+    "Accept-Language": "bn-BD,bn;q=0.9,en-US;q=0.8,en;q=0.7",
+}
+
+KEYWORDS = (
+    "নোটিশ", "বিজ্ঞপ্তি", "পরীক্ষা", "ফলাফল", "রেজাল্ট", "ভর্তি",
+    "সময়সূচি", "সময়সূচি", "ছুটি", "রুটিন", "প্রজ্ঞাপন", "সার্কুলার",
+    "notice", "result", "exam", "admission", "tender", "circular", ".pdf"
+)
+
+BLOCK_DOMAINS = ("admin.shared.io", "facebook.com", "youtube.com", "twitter.com", "x.com")
+
+def send_tg(text):
+    token = os.environ.get("TG_BOT_TOKEN", "").strip()
+    chat_id = os.environ.get("TG_CHAT_ID", "").strip()
+    if not token or not chat_id:
+        print("TG env missing")
+        return
+    try:
+        r = requests.post(
+            f"https://api.telegram.org/bot{token}/sendMessage",
+            json={
+                "chat_id": chat_id,
+                "text": text[:4000],
+                "disable_web_page_preview": True,
+            },
+            timeout=15,
+        )
+        print("tg status:", r.status_code)
+    except Exception as e:
+        print("tg error:", e)
+
+def looks_like_notice(title, href):
+    low_t = title.lower()
+    low_h = href.lower()
+    if not href or href.startswith("#") or href.startswith("javascript:") or href.startswith("mailto:"):
+        return False
+    if any(d in low_h for d in BLOCK_DOMAINS):
+        return False
+    if low_h.endswith(".pdf") or "/notices/" in low_h or "/notice" in low_h:
+        return True
+    return any(k in low_t or k in low_h for k in KEYWORDS)
+
+def fetch_items():
+    items = []
+    seen_pairs = set()
+
+    for name, url in SOURCES:
+        try:
+            r = requests.get(url, headers=HEADERS, timeout=35, verify=True)
+            r.raise_for_status()
+            soup = BeautifulSoup(r.text, "html.parser")
+
+            anchors = soup.select("table a[href], .notice a[href], .list-group a[href], main a[href]")
+            if len(anchors) < 3:
+                anchors = soup.select("a[href]")
+
+            count = 0
+            for a in anchors:
+                title = " ".join(a.get_text().split())
+                raw_href = (a.get("href") or "").strip()
+                href = urljoin(url, raw_href)
+
+                if len(title) < 10 or not looks_like_notice(title, href):
+                    continue
+
+                pair = (name, href)
+                if pair in seen_pairs:
+                    continue
+
+                seen_pairs.add(pair)
+                items.append({
+                    "source": name,
+                    "title": title[:220],
+                    "link": href,
+                })
+                count += 1
+                if count >= 20:
+                    break
+
+            print(f"fetched {name}: {count} items")
+        except Exception as e:
+            print(f"fetch error: {name} -> {e}")
+
+    return items
+
+def main():
+    old = []
+    if os.path.exists("news.json"):
+        try:
+            with open("news.json", "r", encoding="utf-8") as f:
+                old = json.load(f)
+        except Exception:
+            old = []
+
+    old_links = {x.get("link") for x in old if isinstance(x, dict)}
+    fresh = fetch_items()
+
+    # আগের news.json-এর আইটেমগুলোও ধরে রাখতে চাইলে (ডুপ্লিকেট লিংক বাদে)
+    merged = list(old) if isinstance(old, list) else []
+    merged_links = {x.get("link") for x in merged if isinstance(x, dict)}
+    new_items = []
+
+    for x in fresh:
+        if x["link"] not in merged_links:
+            merged.append(x)
+            merged_links.add(x["link"])
+            new_items.append(x)
+
+    with open("news.json", "w", encoding="utf-8") as f:
+        json.dump(merged, f, ensure_ascii=False, indent=2)
+
+    if not old_links:
+        send_tg(f"টেক্সটাইল হেল্পলাইন নোটিশ বট চালু হয়েছে ({len(merged)}টি আইটেম বেসলাইনে সেভ)।")
+        return
+
+    for x in new_items[:8]:
+        send_tg(f"[{x['source']}] {x['title']}\n{x['link']}")
+
+if __name__ == "__main__":
+    main()
