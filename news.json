@@ -3,12 +3,25 @@ from bs4 import BeautifulSoup
 from urllib.parse import urljoin
 
 SOURCES = [
+    # আগের সোর্সগুলো
     ("BTEB-Home", "https://bteb.gov.bd/"),
     ("BTEB-Notices", "https://bteb.gov.bd/pages/notices"),
     ("BTEB-Service", "https://service.bteb.gov.bd/"),
     ("DTE", "https://techedu.gov.bd/"),
     ("MoTJ", "https://motj.gov.bd/pages/notices"),
     ("DoT", "https://dot.gov.bd/"),
+
+    # নতুন ১০টা সোর্স
+    ("BHB", "https://bhb.portal.gov.bd/"),
+    ("SMCIF", "https://smcif.portal.gov.bd/"),
+    ("DME", "https://dme.gov.bd/"),
+    ("DPE", "https://dpe.gov.bd/"),
+    ("DG-Jute", "https://dgjute.gov.bd/"),
+    ("CDB", "https://cdb.gov.bd/"),
+    ("BJRI", "https://bjri.gov.bd/"),
+    ("BTMC", "https://btmc.gov.bd/"),
+    ("BJMC", "https://bjmc.gov.bd/"),
+    ("BJC", "https://bjc.portal.gov.bd/"),
 ]
 
 HEADERS = {
@@ -61,7 +74,7 @@ def fetch_items():
 
     for name, url in SOURCES:
         try:
-            r = requests.get(url, headers=HEADERS, timeout=35, verify=True)
+            r = requests.get(url, headers=HEADERS, timeout=25, verify=True)
             r.raise_for_status()
             soup = BeautifulSoup(r.text, "html.parser")
 
@@ -98,20 +111,26 @@ def fetch_items():
 
     return items
 
-def main():
-    old = []
-    if os.path.exists("news.json"):
-        try:
-            with open("news.json", "r", encoding="utf-8") as f:
-                old = json.load(f)
-        except Exception:
-            old = []
+def load_old_news(path="news.json"):
+    if not os.path.exists(path):
+        return []
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            raw = f.read().strip()
+        if not raw:
+            return []
+        data = json.loads(raw)
+        return data if isinstance(data, list) else []
+    except Exception as e:
+        print("old news load warning:", e)
+        return []
 
+def main():
+    old = load_old_news("news.json")
     old_links = {x.get("link") for x in old if isinstance(x, dict)}
     fresh = fetch_items()
 
-    # আগের news.json-এর আইটেমগুলোও ধরে রাখতে চাইলে (ডুপ্লিকেট লিংক বাদে)
-    merged = list(old) if isinstance(old, list) else []
+    merged = list(old)
     merged_links = {x.get("link") for x in merged if isinstance(x, dict)}
     new_items = []
 
@@ -125,7 +144,7 @@ def main():
         json.dump(merged, f, ensure_ascii=False, indent=2)
 
     if not old_links:
-        send_tg(f"টেক্সটাইল হেল্পলাইন নোটিশ বট চালু হয়েছে ({len(merged)}টি আইটেম বেসলাইনে সেভ)।")
+        send_tg(f"টেক্সটাইল হেল্পলাইন নোটিশ বট আপডেট হয়েছে ({len(merged)}টি আইটেম বেসলাইনে সেভ)।")
         return
 
     for x in new_items[:8]:
