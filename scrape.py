@@ -1,8 +1,12 @@
 import json
 import os
+from datetime import datetime, timedelta, timezone
+from urllib.parse import urljoin
+
 import requests
 from bs4 import BeautifulSoup
-from urllib.parse import urljoin
+
+BD_TZ = timezone(timedelta(hours=6))
 
 SOURCES = [
     # আগের সোর্সগুলো
@@ -12,7 +16,6 @@ SOURCES = [
     ("DTE", "https://techedu.gov.bd/"),
     ("MoTJ", "https://motj.gov.bd/pages/notices"),
     ("DoT", "https://dot.gov.bd/"),
-
     # নতুন ১০টা সোর্স
     ("BHB", "https://bhb.portal.gov.bd/"),
     ("SMCIF", "https://smcif.portal.gov.bd/"),
@@ -40,6 +43,7 @@ KEYWORDS = (
 )
 
 BLOCK_DOMAINS = ("admin.shared.io", "facebook.com", "youtube.com", "twitter.com", "x.com")
+
 
 def send_tg(text):
     token = os.environ.get("TG_BOT_TOKEN", "").strip()
@@ -70,6 +74,7 @@ def send_tg(text):
         except Exception as e:
             print(f"tg error ({chat_id}):", e)
 
+
 def looks_like_notice(title, href):
     low_t = title.lower()
     low_h = href.lower()
@@ -83,9 +88,11 @@ def looks_like_notice(title, href):
         return True
     return any(k in low_t or k in low_h for k in KEYWORDS)
 
+
 def fetch_items():
     items = []
     seen_pairs = set()
+    now_str = datetime.now(BD_TZ).strftime("%Y-%m-%d %I:%M %p")
 
     for name, url in SOURCES:
         try:
@@ -115,6 +122,7 @@ def fetch_items():
                     "source": name,
                     "title": title[:220],
                     "link": href,
+                    "scraped_at": now_str,
                 })
                 count += 1
                 if count >= 20:
@@ -125,6 +133,7 @@ def fetch_items():
             print(f"fetch error: {name} -> {e}")
 
     return items
+
 
 def load_old_news(path="news.json"):
     if not os.path.exists(path):
@@ -139,6 +148,7 @@ def load_old_news(path="news.json"):
     except Exception as e:
         print("old news load warning:", e)
         return []
+
 
 def main():
     old = load_old_news("news.json")
@@ -162,8 +172,9 @@ def main():
         send_tg(f"টেক্সটাইল হেল্পলাইন নোটিশ বট আপডেট হয়েছে ({len(merged)}টি আইটেম বেসলাইনে সেভ)।")
         return
 
-    for x in new_items[:8]:
-        send_tg(f"[{x['source']}] {x['title']}\n{x['link']}")
+    for x in new_items[:15]:
+        send_tg(f"[{x['source']}] {x['title']}\nসময়: {x['scraped_at']}\n{x['link']}")
+
 
 if __name__ == "__main__":
     main()
