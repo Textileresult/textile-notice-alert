@@ -3,7 +3,11 @@ name: Notice Alert
 on:
   workflow_dispatch:
   schedule:
-    - cron: "*/15 * * * *"
+    - cron: "*/5 * * * *"
+
+concurrency:
+  group: notice-alert
+  cancel-in-progress: false
 
 permissions:
   contents: write
